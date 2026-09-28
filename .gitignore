@@ -1,0 +1,13 @@
+# Build output
+build/
+
+# clangd background index
+.cache/
+
+# Editor config with machine-specific toolchain paths (see README for setup)
+.helix/
+
+# Signing keys — NEVER commit private keys
+*.pem
+*.key
+secrets/
