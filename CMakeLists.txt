@@ -4,24 +4,12 @@ cmake_minimum_required(VERSION 3.13)
 # note: this must happen before project()
 include(pico_sdk_import.cmake)
 
-project(my_project)
+project(pico_secure_ota C CXX ASM)
 
 # initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
 
-# rest of your project
+# Adding subdirectories
 
-add_executable(hello_world
-  hello_world.c
-)
-
-# Add pico_stdlib library
-target_link_libraries(hello_world pico_stdlib)
-
-# enable usb output and disable uart output (or the opposite)
-pico_enable_stdio_usb(hello_world 0)
-pico_enable_stdio_uart(hello_world 1)
-
-# create map/bin/hex/uf2 file in addition to ELF.
-pico_add_extra_outputs(hello_world)
-
+add_subdirectory(bootloader)
+add_subdirectory(app)

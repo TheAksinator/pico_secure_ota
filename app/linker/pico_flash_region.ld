@@ -1,0 +1,1 @@
+FLASH(rx) : ORIGIN = 0x10000000 + 32k, LENGTH = 2048k - 32k

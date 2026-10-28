@@ -1,0 +1,20 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "dev",
+      "displayName": "Pico W debug build",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "PICO_BOARD": "pico_w",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "PICOTOOL_FORCE_FETCH_FROM_GIT": "ON",
+        "PICOTOOL_FETCH_FROM_GIT_PATH": "$env{HOME}/pico/picotool"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev", "configurePreset": "dev" }
+  ]
+}
