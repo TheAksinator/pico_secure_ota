@@ -68,6 +68,7 @@ char zeroval = 0x00 ;
 // Recieved hexline buffers
 unsigned char num_bytes ;
 unsigned short address ;
+unsigned short upper_address = 0 ; // Upper 16 address bits, from the last type-04 record
 unsigned char hextype ;
 char data_buffer[16] = {0} ;
 unsigned char checksum ;
@@ -241,17 +242,15 @@ static inline void handleFileStart() {
 
 }
 
-// After we've received a data hexline, buffer that data into the flashbuffer.
-// If the flashbuffer is full, then write the buffer to flash memory at the
-// programming address. If there's no more space in the erased sector of
-// flash memory, then erase the next sector before programming.
-static inline void handleData() {
+// Buffer one byte into the flashbuffer. If the flashbuffer is full, then
+// write the buffer to flash memory at the programming address. If there's
+// no more space in the erased sector of flash memory, then erase the next
+// sector before programming.
+static inline void pushByte(unsigned char byte) {
 
-    // Loop thru the data in the line we just received . . .
-    for (int i = 0; i<num_bytes; i++) {
-        // Store a byte from the data buffer into the flashbuffer.
+        // Store the byte into the flashbuffer.
         // Increment the flashdex. This will overflow from 255->0.
-        flashbuffer[flashdex++] = data_buffer[i] ;
+        flashbuffer[flashdex++] = byte ;
 
         // Did we just overflow to zero? If so, it's time to program
         // the buffer into flash memory.
@@ -302,6 +301,33 @@ static inline void handleData() {
                 dma_channel_wait_for_finish_blocking(dma_chan_3) ;
             }
         }
+}
+
+// After we've received a data hexline, buffer its bytes into flash.
+// The hex file may skip addresses (e.g. alignment padding between
+// sections), so fill any forward gap with zeros first. Otherwise
+// everything after the gap lands too early.
+static inline void handleData() {
+
+    // Full address of this line, and of the next byte we'd write
+    uint32_t line_address = ((uint32_t)upper_address << 16) | address ;
+    uint32_t next_address = XIP_BASE + programming_address + flashdex ;
+
+    // Pad a forward gap, but only within flash. The range check keeps a
+    // file with bogus addresses from filling all of flash with zeros.
+    // TODO (Checkpoint A): reject lines that go backwards or fall outside
+    // the application region instead of silently appending them.
+    if ((line_address > next_address) &&
+        (line_address < XIP_BASE + PICO_FLASH_SIZE_BYTES)) {
+        while (next_address < line_address) {
+            pushByte(0x00) ;
+            next_address += 1 ;
+        }
+    }
+
+    // Loop thru the data in the line we just received . . .
+    for (int i = 0; i<num_bytes; i++) {
+        pushByte(data_buffer[i]) ;
     }
 }
 
@@ -602,10 +628,17 @@ int main() {
                     handleBranch() ;
                     break ;
 
-                // EXTENDED LINEAR ADDRESS (START OF FILE)
+                // EXTENDED LINEAR ADDRESS
+                // Sets the upper 16 address bits. A file emits one of these
+                // again whenever it crosses a 64 KB boundary, so only the
+                // one selecting the app's first block means "start of file".
                 case 0x04:
-                    first_page = 1 ;
-                    handleFileStart() ;
+                    upper_address = ((unsigned char)data_buffer[0] << 8) |
+                                     (unsigned char)data_buffer[1] ;
+                    if (upper_address == ((XIP_BASE + PROGRAM_OFFSET) >> 16)) {
+                        first_page = 1 ;
+                        handleFileStart() ;
+                    }
                     break ;
 
                 // ANYTHING ELSE
