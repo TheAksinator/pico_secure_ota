@@ -36,7 +36,10 @@
 // Application program offset in flash (32*1024)
 // This should agree with the linker script for the
 // application program.
-#define PROGRAM_OFFSET 32768
+#define PROGRAM_OFFSET 65536 
+
+// The app's vector table, after the 256-byte image header.
+#define APP_OFFSET (PROGRAM_OFFSET + 256)
 
 // Delay between lines
 #define UART_DELAY 81
@@ -47,7 +50,7 @@ uint32_t programming_address ;
 uint32_t erasure_address ;
 
 // Address of binary information header
-uint8_t *flash_target_contents = (uint8_t *) (XIP_BASE + PROGRAM_OFFSET + 0xD4);
+uint8_t *flash_target_contents = (uint8_t *) (XIP_BASE + APP_OFFSET + 0xD4);
 
 // Line buffer
 char line_buffer[BUFFER_LEN] = {0x00} ;
@@ -405,7 +408,7 @@ static inline void handleBranch() {
     "msr msp, r0\n"
     "bx r1\n"
     :
-    : [start] "r" (XIP_BASE + PROGRAM_OFFSET), [vtable] "X" (PPB_BASE + M0PLUS_VTOR_OFFSET)
+    : [start] "r" (XIP_BASE + APP_OFFSET), [vtable] "X" (PPB_BASE + M0PLUS_VTOR_OFFSET)
     :
     );
 }
