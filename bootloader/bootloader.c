@@ -10,6 +10,10 @@
 #include "hardware/watchdog.h"
 #include "hardware/pwm.h"
 
+#include "mbedtls/sha256.h"
+#include "mbedtls/ecdsa.h"
+#include "pubkey.h"
+
 #define BOOTLOAD_PIN 14
 
 // UART configurations
@@ -413,6 +417,52 @@ static inline void handleBranch() {
     );
 }
 
+// TEMPORARY (stage 1, step 3): call every mbedtls function verifyImage() will need,
+// so the linker keeps them and we can measure their size and speed. The signature
+// is made up, so the check is expected to fail, but only after doing the full maths.
+static void cryptoSizeTest() {
+
+    unsigned char hash[32] ;
+    unsigned char point[65] ;
+    unsigned char fake_sig[32] ;
+    char msg[64] ;
+
+    uint64_t start = time_us_64() ;
+
+    // Hash something (the public key itself, it doesn't matter what)
+    mbedtls_sha256(PUBKEY, sizeof(PUBKEY), hash, 0) ;
+
+    // Load the curve and our public key (0x04 = uncompressed point: x then y)
+    mbedtls_ecp_group grp ;
+    mbedtls_ecp_point Q ;
+    mbedtls_mpi r, s ;
+    mbedtls_ecp_group_init(&grp) ;
+    mbedtls_ecp_point_init(&Q) ;
+    mbedtls_mpi_init(&r) ;
+    mbedtls_mpi_init(&s) ;
+
+    point[0] = 0x04 ;
+    for (int i = 0; i < 64; i++) point[i+1] = PUBKEY[i] ;
+    for (int i = 0; i < 32; i++) fake_sig[i] = 0x01 ;
+
+    int ret = mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_SECP256R1) ;
+    if (!ret) ret = mbedtls_ecp_point_read_binary(&grp, &Q, point, sizeof(point)) ;
+    if (!ret) ret = mbedtls_mpi_read_binary(&r, fake_sig, sizeof(fake_sig)) ;
+    if (!ret) ret = mbedtls_mpi_read_binary(&s, fake_sig, sizeof(fake_sig)) ;
+    if (!ret) ret = mbedtls_ecdsa_verify(&grp, hash, sizeof(hash), &Q, &r, &s) ;
+
+    uint64_t elapsed = time_us_64() - start ;
+
+    mbedtls_mpi_free(&s) ;
+    mbedtls_mpi_free(&r) ;
+    mbedtls_ecp_point_free(&Q) ;
+    mbedtls_ecp_group_free(&grp) ;
+
+    // Expect -0x4E00 (MBEDTLS_ERR_ECP_VERIFY_FAILED): maths ran, fake signature rejected
+    snprintf(msg, sizeof(msg), "Crypto test: ret=-0x%04X in %llu ms\n", -ret, elapsed / 1000) ;
+    uart_puts(UART_ID, msg) ;
+}
+
 // Convert a nibble to an ASCII value
 unsigned char numToHex(unsigned char binary_value) {
     switch(binary_value)
@@ -598,6 +648,8 @@ int main() {
     );
 
     // Waiting for start of program
+    cryptoSizeTest() ; // TEMPORARY, see above
+
     uart_puts(UART_ID, "Bootloader: waiting for upload\n");
 
     // Loop

@@ -14,5 +14,11 @@ pico_add_linker_script_override_path(serial_bootloader ${CMAKE_CURRENT_LIST_DIR}
 # Pull in our pico_stdlib which pulls in commonly used features
 target_link_libraries(serial_bootloader pico_stdlib hardware_dma hardware_uart hardware_flash hardware_watchdog hardware_pwm)
 
+# mbedtls for signature verification.
+target_link_libraries(serial_bootloader pico_mbedtls)
+
+# So the SDK's pico_mbedtls_config.h finds our bootloader/mbedtls_config.h
+target_include_directories(serial_bootloader PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+
 # create map/bin/hex file etc.
 pico_add_extra_outputs(serial_bootloader)
