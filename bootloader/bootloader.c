@@ -713,7 +713,9 @@ int main() {
                     gpio_deinit(PWM_PIN) ;
 
                     // Branch to program
-                    handleBranch() ;
+                    if (verifyImage()) {
+                        handleBranch() ;
+                    }
                     break ;
 
                 // EXTENDED LINEAR ADDRESS
