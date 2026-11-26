@@ -2,7 +2,7 @@ import serial
 import time
 
 # Using readlines(), open the .hex file
-file1 = open('build/app/app_signed.hex', 'r')
+file1 = open('build/app/tampered.hex', 'r')
 Lines = file1.readlines()
 
 # For IR, use a buad rate of 4800
