@@ -3,6 +3,7 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 #include "pico/stdlib.h"
 #include "hardware/dma.h"
 #include "hardware/uart.h"
@@ -53,9 +54,6 @@
 uint32_t programming_address ;
 uint32_t erasure_address ;
 
-// Address of binary information header
-uint8_t *flash_target_contents = (uint8_t *) (XIP_BASE + APP_OFFSET + 0xD4);
-
 // Line buffer
 char line_buffer[BUFFER_LEN] = {0x00} ;
 char dest_buffer[BUFFER_LEN] = {0x00} ;
@@ -88,6 +86,19 @@ unsigned char flashdex = 0 ;
 // accidentally vector into a partially-programmed application
 unsigned char first_page = 0 ;
 unsigned char first_page_buffer[PAGE_SIZE] = {0} ;
+
+// Type definition for the image header for verified boot
+typedef struct {
+    unsigned char magic[4];
+    uint16_t header_version;
+    uint16_t header_size;
+    uint32_t img_size;
+    uint32_t img_version;
+    uint8_t  reserved[0xC0 - 0x10];
+    unsigned char signature[64];
+} img_header_t;
+
+_Static_assert(sizeof(img_header_t) == 256, "header must match sign.py");
 
 
 // Retrieve and buffer a line (ASCII)
@@ -417,21 +428,39 @@ static inline void handleBranch() {
     );
 }
 
-// TEMPORARY (stage 1, step 3): call every mbedtls function verifyImage() will need,
-// so the linker keeps them and we can measure their size and speed. The signature
-// is made up, so the check is expected to fail, but only after doing the full maths.
-static void cryptoSizeTest() {
 
-    unsigned char hash[32] ;
+// Verify the image and its signature
+static bool verifyImage() {
+
+    const img_header_t* img_header = (const img_header_t *) (XIP_BASE + PROGRAM_OFFSET);
+    if (memcmp(img_header->magic, "POTA", 4) != 0) {
+        uart_puts(UART_ID, "(VERIFIED BOOT) Invalid image: improper header.\n");
+        return false;
+    }
+    
+    if (img_header->header_size != 256) {
+        uart_puts(UART_ID, "(VERIFIED BOOT) Invalid image: improper header.\n");
+        return false;
+    }
+
+    if (img_header->img_size == 0 || img_header->img_size > PICO_FLASH_SIZE_BYTES - APP_OFFSET) {
+        uart_puts(UART_ID, "(VERIFIED BOOT) Invalid image: Improper image size\n");
+        return false;
+    }
+
+    // Now we hash the header (except signature) together with the app
+    unsigned char hash[32];
+
+    mbedtls_sha256_context ctx;
+    mbedtls_sha256_init(&ctx);
+    mbedtls_sha256_starts(&ctx, 0);
+    mbedtls_sha256_update(&ctx, (const unsigned char*)(XIP_BASE + PROGRAM_OFFSET), 0xC0);
+    mbedtls_sha256_update(&ctx, (const unsigned char*)(XIP_BASE + APP_OFFSET), img_header->img_size);
+    mbedtls_sha256_finish(&ctx, hash);
+    mbedtls_sha256_free(&ctx);
+
+    //Now we check the signature
     unsigned char point[65] ;
-    unsigned char fake_sig[32] ;
-    char msg[64] ;
-
-    uint64_t start = time_us_64() ;
-
-    // Hash something (the public key itself, it doesn't matter what)
-    mbedtls_sha256(PUBKEY, sizeof(PUBKEY), hash, 0) ;
-
     // Load the curve and our public key (0x04 = uncompressed point: x then y)
     mbedtls_ecp_group grp ;
     mbedtls_ecp_point Q ;
@@ -443,25 +472,29 @@ static void cryptoSizeTest() {
 
     point[0] = 0x04 ;
     for (int i = 0; i < 64; i++) point[i+1] = PUBKEY[i] ;
-    for (int i = 0; i < 32; i++) fake_sig[i] = 0x01 ;
 
     int ret = mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_SECP256R1) ;
     if (!ret) ret = mbedtls_ecp_point_read_binary(&grp, &Q, point, sizeof(point)) ;
-    if (!ret) ret = mbedtls_mpi_read_binary(&r, fake_sig, sizeof(fake_sig)) ;
-    if (!ret) ret = mbedtls_mpi_read_binary(&s, fake_sig, sizeof(fake_sig)) ;
-    if (!ret) ret = mbedtls_ecdsa_verify(&grp, hash, sizeof(hash), &Q, &r, &s) ;
 
-    uint64_t elapsed = time_us_64() - start ;
+    // first 32 bytes of signature are r, and the last 32 bytes are s
+    if (!ret) ret = mbedtls_mpi_read_binary(&r, img_header->signature, 32) ;
+    if (!ret) ret = mbedtls_mpi_read_binary(&s, img_header->signature + 32, 32) ;
+    if (!ret) ret = mbedtls_ecdsa_verify(&grp, hash, sizeof(hash), &Q, &r, &s);
 
     mbedtls_mpi_free(&s) ;
     mbedtls_mpi_free(&r) ;
     mbedtls_ecp_point_free(&Q) ;
     mbedtls_ecp_group_free(&grp) ;
 
-    // Expect -0x4E00 (MBEDTLS_ERR_ECP_VERIFY_FAILED): maths ran, fake signature rejected
-    snprintf(msg, sizeof(msg), "Crypto test: ret=-0x%04X in %llu ms\n", -ret, elapsed / 1000) ;
-    uart_puts(UART_ID, msg) ;
-}
+    if (ret) {
+        uart_puts(UART_ID, "(VERIFIED BOOT) Signature verification failed\n");
+        return false;
+    } else {
+        uart_puts(UART_ID, "(VERIFIED BOOT) Signature verification successful\n");
+        return true;
+    }
+} 
+
 
 // Convert a nibble to an ASCII value
 unsigned char numToHex(unsigned char binary_value) {
@@ -528,21 +561,36 @@ int main() {
     gpio_init(BOOTLOAD_PIN) ;
     gpio_pull_up(BOOTLOAD_PIN) ;
 
+    // Initialize the UART channel
+    uart_init(UART_ID, BAUD_RATE) ;
+
+    // Set our data format
+    uart_set_format(UART_ID, DATA_BITS, STOP_BITS, PARITY);
+
+    // Turn off FIFO's - we want to do this character by character
+    uart_set_fifo_enabled(UART_ID, false);
+
+    // Set the TX and RX pins by using the function select on the GPIO
+    gpio_set_function(UART_TX_PIN, GPIO_FUNC_UART);
+    gpio_set_function(UART_RX_PIN, GPIO_FUNC_UART);
+
+    gpio_pull_up(UART_RX_PIN) ;
+
+
     // Did the application send us back to the bootloader?
     // If so, reset WD scratch and go to the bootloader
     if (watchdog_hw->scratch[0]) {
         watchdog_hw->scratch[0] = 0 ;
     }
 
-    // If not, use the BINARY_INFO_MARKER_START to determine 
-    // whether there's a valid application to which we can branch.
-    else if (   (flash_target_contents[0]==0xF2) &&
-                (flash_target_contents[1]==0xEB) &&
-                (flash_target_contents[2]==0x88) &&
-                (flash_target_contents[3]==0x71)) {
+    // If not, verify the image against the signature to determine 
+    // whether there's a verified application to which we can branch.
+    else if (verifyImage()) {
 
                 // If not, are we supposed to enter the bootloader anyway?
                 if (gpio_get(BOOTLOAD_PIN)) {
+                    uart_tx_wait_blocking(UART_ID);
+                    uart_deinit(UART_ID);
                     gpio_deinit(BOOTLOAD_PIN) ;
                     handleBranch() ;
                 }
@@ -562,20 +610,6 @@ int main() {
     // Set the PWM running
     pwm_set_enabled(slice_num, true);
 
-    // Initialize the UART channel
-    uart_init(UART_ID, BAUD_RATE) ;
-
-    // Set our data format
-    uart_set_format(UART_ID, DATA_BITS, STOP_BITS, PARITY);
-
-    // Turn off FIFO's - we want to do this character by character
-    uart_set_fifo_enabled(UART_ID, false);
-
-    // Set the TX and RX pins by using the function select on the GPIO
-    gpio_set_function(UART_TX_PIN, GPIO_FUNC_UART);
-    gpio_set_function(UART_RX_PIN, GPIO_FUNC_UART);
-
-    gpio_pull_up(UART_RX_PIN) ;
 
     // Claim a few DMA channels
     dma_chan_1 = dma_claim_unused_channel(true) ;
@@ -648,7 +682,6 @@ int main() {
     );
 
     // Waiting for start of program
-    cryptoSizeTest() ; // TEMPORARY, see above
 
     uart_puts(UART_ID, "Bootloader: waiting for upload\n");
 
