@@ -78,6 +78,9 @@ unsigned char hextype ;
 char data_buffer[16] = {0} ;
 unsigned char checksum ;
 
+// Have we received the first type-04 record? Should we be writing data?
+bool upload_active = false;
+
 // Flash memory buffer and index
 unsigned char flashbuffer[PAGE_SIZE] = {0} ;
 unsigned char flashdex = 0 ;
@@ -327,20 +330,29 @@ static inline void pushByte(unsigned char byte) {
 // everything after the gap lands too early.
 static inline void handleData() {
 
+    if (!upload_active) {
+        return;
+    }
+
     // Full address of this line, and of the next byte we'd write
     uint32_t line_address = ((uint32_t)upper_address << 16) | address ;
     uint32_t next_address = XIP_BASE + programming_address + flashdex ;
 
-    // Pad a forward gap, but only within flash. The range check keeps a
-    // file with bogus addresses from filling all of flash with zeros.
-    // TODO (Checkpoint A): reject lines that go backwards or fall outside
+    // Reject lines that go backwards or fall outside
     // the application region instead of silently appending them.
-    if ((line_address > next_address) &&
-        (line_address < XIP_BASE + PICO_FLASH_SIZE_BYTES)) {
-        while (next_address < line_address) {
-            pushByte(0x00) ;
-            next_address += 1 ;
-        }
+    bool bad_address = line_address < XIP_BASE + PROGRAM_OFFSET || line_address > XIP_BASE + PICO_FLASH_SIZE_BYTES - num_bytes
+        || line_address < next_address;
+
+    if (bad_address) {
+        upload_active = false;
+        return;
+    }
+
+    // Pad a forward gap, but only within flash. This is safe
+    // as the addresses have been checked
+    while (next_address < line_address) {
+        pushByte(0x00) ;
+        next_address += 1 ;
     }
 
     // Loop thru the data in the line we just received . . .
@@ -352,6 +364,9 @@ static inline void handleData() {
 // We may have a partially-full buffer when we get the end of file hexline.
 // If so, write that last buffer to flash memory.
 static inline void writeLastBuffer() {
+    if (flashdex ==0) {
+        return;
+    }
 
     // Program the final flashbuffer.
     // Is there space remaining in the erased sector?
@@ -704,19 +719,19 @@ int main() {
                 case 0x01:
 
                     // Write last buffer
-                    writeLastBuffer() ;
-                    writeFirstPage() ;
+                    if (upload_active) {
+                        writeLastBuffer() ;
+                        writeFirstPage() ;
+                    }
                     cleanUp() ;
 
                     // Stop the PWM running
                     pwm_set_enabled(slice_num, false);
                     gpio_deinit(PWM_PIN) ;
 
-                    // Branch to program
-                    if (verifyImage()) {
-                        handleBranch() ;
-                    }
-                    break ;
+                    watchdog_reboot(0, 0, 0);
+
+                    while(true) { tight_loop_contents(); }
 
                 // EXTENDED LINEAR ADDRESS
                 // Sets the upper 16 address bits. A file emits one of these
@@ -728,6 +743,7 @@ int main() {
                     if (upper_address == ((XIP_BASE + PROGRAM_OFFSET) >> 16)) {
                         first_page = 1 ;
                         handleFileStart() ;
+                        upload_active = true;
                     }
                     break ;
 
