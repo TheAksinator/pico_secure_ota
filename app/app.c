@@ -7,13 +7,19 @@
 #include "hardware/watchdog.h"
 
 #define BOOTLOAD_PIN 14
+#define UART_ID uart0
 
 
 // GPIO ISR. Sends system back to bootloader
-void gpio_callback() {
+void rebootToBootloader() {
     watchdog_hw->scratch[0]=1 ;
     watchdog_reboot(0, 0, 1) ;
+    while (true) {
+        tight_loop_contents();
+    }
 }
+
+void gpio_callback(uint gpio, uint32_t events) { rebootToBootloader(); }
 
 // Main (runs on core 0)
 int main() {
@@ -29,10 +35,19 @@ int main() {
     gpio_set_irq_enabled_with_callback(BOOTLOAD_PIN, GPIO_IRQ_EDGE_FALL, true, &gpio_callback);
 
     // Loop
+    char count = 0;
     while (true) {
-
-        printf("App running\n");
-        sleep_ms(1000);
+        if (count == 0) {
+            printf("App running\n");
+        }
+        while (uart_is_readable(UART_ID)) {
+            char c = uart_getc(UART_ID);
+            if (c == ':') {
+                rebootToBootloader();
+            }
+        }
+        count = (count + 1) % 100;
+        sleep_ms(10);
 
     }
 
