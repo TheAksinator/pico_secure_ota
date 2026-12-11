@@ -108,6 +108,10 @@ _Static_assert(sizeof(img_header_t) == 256, "header must match sign.py");
 // THIS IS THE ONLY PLACE WHERE UART STUFF HAPPENS.
 // If you want to acquire a new program via some other input
 // (light? audio? TCP/UDP? IR?), modify this function.
+//
+// TODO: no length limit. A line longer than BUFFER_LEN overruns line_buffer
+// into the globals after it (e.g. upload_active). Stop at BUFFER_LEN - 1 and
+// treat the line as invalid; add a long-line test case.
 void getLine(char* buffer) {
 
     // Clear the buffer (DMA for speed)
