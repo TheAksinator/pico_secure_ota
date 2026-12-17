@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Upload an Intel HEX file to the serial bootloader.
 
-Based on V. Hunter Adams' Python_loader.py. Run from the project root:
+Based on V. Hunter Adams' (vha3@cornell.edu) Python_loader.py.
+Ideaflow License, see LICENSE-IDEAFLOW. Modified by Akhil Sankar for pico_secure_ota.
+
+Run from the project root:
     python3 tools/loader.py                       uploads build/app/app_signed.hex
     python3 tools/loader.py build/tests/03_tampered_app.hex
 Close minicom first: both would read the same serial port.

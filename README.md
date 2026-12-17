@@ -11,8 +11,8 @@ See [Roadmap](#roadmap).
 Built on **V. Hunter Adams' serial bootloader** for the RP2040
 ([Hunter-Adams-RP2040-Demos/Bootloaders/Serial_bootloader](https://github.com/vha3/Hunter-Adams-RP2040-Demos/tree/master/Bootloaders/Serial_bootloader)).
 His code does the core of the bootloader: receiving Intel HEX over UART, the A/B handshake with
-the Python loader, buffering and writing flash, and handing over to the application. The original
-files are marked with his name.
+the Python loader, buffering and writing flash, and handing over to the application. The files
+derived from his code carry his name and are under his license (see [License](#license)).
 
 Added in this project:
 - a signed image header, a signing tool, and signature verification at boot (using mbedtls from the Pico SDK)
@@ -186,4 +186,12 @@ See [tests/README.md](tests/README.md) for what each case does and proves.
 
 ## License
 
-To be decided: waiting for permission from the original author to publish the modified bootloader.
+This repository uses two licenses:
+
+- **Files derived from V. Hunter Adams' serial bootloader** (`bootloader/bootloader.c`,
+  `bootloader/CMakeLists.txt`, `app/app.c`, `tools/loader.py`) are under his
+  [Ideaflow License](https://vanhunteradams.com/Ideaflow/About.html) and are published with his
+  permission. See [LICENSE-IDEAFLOW](LICENSE-IDEAFLOW).
+- **Everything else** is under the MIT License. See [LICENSE](LICENSE).
+
+mbedtls is not included in this repository. It comes from the Pico SDK under its own license (Apache-2.0 or GPL-2.0-or-later).

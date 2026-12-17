@@ -1,0 +1,22 @@
+Applies to the files derived from V. Hunter Adams' serial bootloader
+(https://github.com/vha3/Hunter-Adams-RP2040-Demos/tree/master/Bootloaders/Serial_bootloader):
+bootloader/bootloader.c, bootloader/CMakeLists.txt, app/app.c, tools/loader.py.
+Used with the author's permission. Modifications are marked in the git history.
+
+----------------------------------------------------------------------------
+
+"THE IDEAFLOW LICENSE" (Revision 2):
+
+V. Hunter Adams (vha3@cornell.edu) wrote this software. As long as you retain this
+notice, you may do whatever you want with it.
+
+If you find this software useful, please consider thanking the author(s)
+by offering your thoughts (anonymously or otherwise) on something that
+they are working on. The work for which they'd appreciate feedback is
+documented at the URL below. That link also includes a feedback form.
+The author(s) value your input regardless of your familiarity with the
+material, and will endeavor to present the material for which they request
+feedback such that it does not require domain expertise to assess. Feedback
+need not be technical in nature.
+
+Link to material for evaluation, and feedback form: https://vanhunteradams.com/Ideaflow/Ideaflow.html

@@ -1,5 +1,7 @@
 /**
  * V. Hunter Adams (vha3@cornell.edu)
+ * Ideaflow License, see LICENSE-IDEAFLOW.
+ * Modified by Akhil Sankar for pico_secure_ota.
  */
 
 #include <stdio.h>

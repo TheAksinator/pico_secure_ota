@@ -1,3 +1,7 @@
+# V. Hunter Adams (vha3@cornell.edu)
+# Ideaflow License, see LICENSE-IDEAFLOW.
+# Modified by Akhil Sankar for pico_secure_ota.
+
 add_compile_options(-Wall
         -Wno-format          # int != int32_t as far as the compiler is concerned because gcc has int32_t as long int
         -Wno-unused-function # we have some for the docs that aren't called
