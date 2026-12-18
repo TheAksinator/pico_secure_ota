@@ -55,7 +55,7 @@ All fields little-endian.
 | 0xE0 | signature s | 32 bytes, big-endian |
 
 The signature covers `header[0x00..0xC0)` followed by the application, so the header fields are
-signed too: changing `img_size` breaks the signature just like changing an application byte.
+signed too. Changing `img_size` breaks the signature just like changing an application byte.
 
 ### Boot flow
 
