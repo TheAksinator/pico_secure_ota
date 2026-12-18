@@ -19,6 +19,11 @@ DEFAULT_PORT = "/dev/serial/by-id/usb-Raspberry_Pi_Debug_Probe__CMSIS-DAP__E6654
 DEFAULT_HEX = "build/app/app_signed.hex"
 BAUD_RATE = 115200          # 4800 for Adams' infrared version
 REPLY_TIMEOUT = 5           # seconds to wait for the bootloader's 'A'/'B'
+RETRY_LIMIT = 10           # sends of the same line before giving up
+
+
+class LineRejected(Exception):
+    pass
 
 
 def open_port(port=DEFAULT_PORT):
@@ -51,11 +56,18 @@ def upload(ser, lines, show_progress=True):
     for counter, line in enumerate(lines, start=1):
         # Bootloader protocol: 'A' = "send me a line", 'B' = "that line passed its
         # checksum". A failed checksum gets no 'B', just the next 'A', so keep
-        # sending the same line for as long as we read 'A'.
-        while read_reply(ser) == b"A":
+        # sending the same line for as long as we read 'A' or until we exceed a
+        # retry limit.
+        retry = 0
+        while True:
+            if read_reply(ser) != b"A":
+                break                   # 'B': the line was accepted
+            if retry == RETRY_LIMIT:
+                raise LineRejected(f"line {counter} rejected {RETRY_LIMIT} times: {line.strip()[:40]}")
             if show_progress:
                 print(f" Progress: {counter * 100 // len(lines)} percent ", end="\r")
             ser.write(line.encode())
+            retry += 1
 
     if show_progress:
         print()

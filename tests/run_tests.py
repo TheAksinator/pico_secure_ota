@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
-from loader import open_port, upload  # noqa: E402
+from loader import LineRejected, open_port, upload  # noqa: E402
 
 TESTS = Path("build/tests")
 LISTEN = 4      # seconds of UART output to collect after each upload (verify takes ~0.5 s)
@@ -22,9 +22,11 @@ LISTEN = 4      # seconds of UART output to collect after each upload (verify ta
 BOOTS = ["Signature verification successful", "App running"]
 BAD_HEADER = ["improper header", "waiting for upload"]
 BAD_SIGNATURE = ["Signature verification failed", "waiting for upload"]
+LINE_REJECTED = "LINE_REJECTED"     # the bootloader never acknowledges a line; loader gives up
 
 # (case, lines that must appear in this order). Order matters: 06-09 need a good
 # app from an earlier case, and every refused case destroys the app that was there.
+# 12/13 are each followed by 01_good to prove the bootloader still works.
 CASES = [
     ("01_good", BOOTS),
     ("06_wrong_base", BOOTS),
@@ -37,7 +39,10 @@ CASES = [
     ("05_bad_header_size", BAD_HEADER),
     ("10_backwards", BAD_HEADER),
     ("11_outside_region", BAD_HEADER),
-    ("01_good", BOOTS),     # leave the board with a working app
+    ("12_long_line", LINE_REJECTED),
+    ("01_good", BOOTS),     # the bootloader survived 12
+    ("13_bad_length", LINE_REJECTED),
+    ("01_good", BOOTS),     # survived 13; also leaves the board with a working app
 ]
 
 
@@ -70,10 +75,20 @@ def main():
             ser.timeout = 5             # waiting for the bootloader's 'A'/'B'
             try:
                 upload(ser, lines, show_progress=False)
+            except LineRejected as e:
+                ok = expected == LINE_REJECTED
+                passed += ok
+                failed += not ok
+                print(f"{'PASS' if ok else 'FAIL'}  {name}" + ("" if ok else f": {e}"))
+                continue
             except TimeoutError as e:
                 print(f"FAIL  {name}: {e}")
                 failed += 1
                 break       # the board is not answering; later cases can't run either
+            if expected == LINE_REJECTED:
+                print(f"FAIL  {name}: the bad line was accepted")
+                failed += 1
+                continue
             ser.timeout = 0.2           # short reads while collecting output
             output = listen(ser, LISTEN)
             ok = check(output, expected)

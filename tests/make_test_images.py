@@ -31,6 +31,12 @@ def data_lines(hex_lines):
     return [i for i, line in enumerate(hex_lines) if line[7:9] == "00"]
 
 
+def raw_record(rec):
+    # Like hex_record, but takes the record bytes as they are (including the
+    # length byte, which may lie) and appends a correct checksum
+    return ":" + (rec + bytes([-sum(rec) & 0xFF])).hex().upper() + "\n"
+
+
 def main():
     image = SIGNED_BIN.read_bytes()
     signed = SIGNED_HEX.read_text().splitlines(keepends=True)
@@ -83,6 +89,23 @@ def main():
     lines[eof:eof] = [hex_record(0x04, 0, (0x1000).to_bytes(2, "big")),    # bootloader block
                       hex_record(0x00, 0x0000, b"\x00" * 16)]
     save("11_outside_region", lines)
+
+    # --- Line rejected by the parser (no 'B', loader gives up) -------------
+    # (inserted mid-upload, after the start record and a few data lines)
+    lines = list(signed)
+    d = data_lines(lines)
+    long_line = lines[d[4]].rstrip("\n") + "0" * 300 + "\n"     # ~340 chars vs a 44 B buffer
+    lines.insert(d[4], long_line)
+    save("12_long_line", lines)
+
+    # 16 real data bytes, but the length byte claims 0xFF; the checksum is
+    # computed over the lying record, so it passes the checksum check
+    lines = list(signed)
+    d = data_lines(lines)
+    rec = bytearray(bytes.fromhex(lines[d[4]].strip()[1:])[:-1])  # drop ':' and checksum
+    rec[0] = 0xFF
+    lines.insert(d[4], raw_record(bytes(rec)))
+    save("13_bad_length", lines)
 
 
 if __name__ == "__main__":
