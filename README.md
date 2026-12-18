@@ -144,8 +144,9 @@ python3 tests/make_test_images.py
 python3 tests/run_tests.py
 ```
 
-The cases cover unsigned images, a flipped application byte, a changed header field, and the
-malformed uploads that could previously erase the bootloader. All 13 runs pass on hardware.
+The cases cover unsigned images, a flipped application byte, a changed header field, the
+malformed uploads that could previously erase the bootloader, and overlong or length-mismatched
+hex lines. All 15 runs pass on hardware.
 See [tests/README.md](tests/README.md) for what each case does and proves.
 
 ## Numbers
