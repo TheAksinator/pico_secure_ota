@@ -106,15 +106,11 @@ typedef struct {
 _Static_assert(sizeof(img_header_t) == 256, "header must match sign.py");
 
 
-// Retrieve and buffer a line (ASCII)
+// Retrieve and buffer a line (ASCII). Return true if successful, and false if line too long
 // THIS IS THE ONLY PLACE WHERE UART STUFF HAPPENS.
 // If you want to acquire a new program via some other input
 // (light? audio? TCP/UDP? IR?), modify this function.
-//
-// TODO: no length limit. A line longer than BUFFER_LEN overruns line_buffer
-// into the globals after it (e.g. upload_active). Stop at BUFFER_LEN - 1 and
-// treat the line as invalid; add a long-line test case.
-void getLine(char* buffer) {
+bool getLine(char* buffer) {
 
     // Clear the buffer (DMA for speed)
     dma_channel_set_write_addr(dma_chan_2, buffer, true) ;
@@ -135,14 +131,16 @@ void getLine(char* buffer) {
     do {
         // Go get a character
         ch = uart_getc(UART_ID) ;
-        // Buffer that character
-        *buffer++ = ch ;
-        // Count the character
-        char_count += 1 ;
+        // Buffer that character if the buffer can fit it (leaving space for the null byte)
+        if (++char_count < BUFFER_LEN) {
+            *buffer++ = ch ;
+        }
+        
     } while ((ch!='\n') && (ch!='\r')) ;
 
     // Null-terminate the string
     *buffer++ = 0 ;
+    return char_count < BUFFER_LEN;
 }
 
 // Tranforms line from ASCII to binary reprentation
@@ -177,7 +175,7 @@ void transformLine(char* buffer) {
 
 }
 
-// Performs a checksum on the received hex line
+// Performs a checksum on the received hex line and checks if the line is safe to parse
 int checkLine(char* source_buffer, char* destination_buffer) {
 
     // Reset the sniff register to zero
@@ -187,6 +185,14 @@ int checkLine(char* source_buffer, char* destination_buffer) {
     dma_channel_set_read_addr(dma_chan_1, source_buffer, false) ;
     dma_channel_set_write_addr(dma_chan_1, destination_buffer, true) ;
     dma_channel_wait_for_finish_blocking(dma_chan_1) ;
+
+
+    // Check that the line really has the length it claims
+    uint8_t length = destination_buffer[0];
+    if (char_count != 2 * length + 11 || length > sizeof(data_buffer)) {
+        return -1;
+    }
+
 
     // Return 2's complement of LSB of checksum. If zero, check passed
     return ((~(dma_hw->sniff_data) + 0x1) & 0x000000FF) ;
@@ -212,7 +218,7 @@ void parseLine(char* buffer) {
     checksum = buffer[num_bytes+4] ;
 }
 
-// Acquire a single hexline. Return 1 if valid, 0 if checksum failed
+// Acquire a single hexline. Return 1 if valid, 0 if line is invalid 
 int acquireLine(char* source_buffer, char* destination_buffer) {
 
     // Did the checksum pass?
@@ -222,7 +228,9 @@ int acquireLine(char* source_buffer, char* destination_buffer) {
     uart_putc(UART_ID, 'A') ;
 
     // Get a raw line of ASCII characters
-    getLine(source_buffer) ;
+    if (!getLine(source_buffer)) {
+        return 0;
+    }
 
     // Transform those ASCII characters to binary
     transformLine(source_buffer) ;

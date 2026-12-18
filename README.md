@@ -136,7 +136,7 @@ App running
 
 ## Testing
 
-`tests/` generates 11 good and malformed images from the current signed build and uploads each one
+`tests/` generates 13 good and malformed images from the current signed build and uploads each one
 to the board, checking the bootloader's UART output:
 
 ```
@@ -145,7 +145,7 @@ python3 tests/run_tests.py
 ```
 
 The cases cover unsigned images, a flipped application byte, a changed header field, and the
-malformed uploads that could previously erase the bootloader. All 12 runs pass on hardware.
+malformed uploads that could previously erase the bootloader. All 13 runs pass on hardware.
 See [tests/README.md](tests/README.md) for what each case does and proves.
 
 ## Numbers
@@ -172,9 +172,6 @@ See [tests/README.md](tests/README.md) for what each case does and proves.
   interrupted or rejected upload leaves the board in upload mode with no application.
 - **Confidentiality.** Images are signed, not encrypted.
 - **A leaked private key**, fault injection and side channels.
-
-**Known issue:** `getLine()` has no length limit, so an overlong hex line can overflow the line buffer
-(marked `TODO` in `bootloader.c`).
 
 ## Roadmap
 
